@@ -1,0 +1,1 @@
+{"name": "Icon Maker (Dryer)", "short_name": "IconMaker", "start_url": ".", "display": "standalone", "background_color": "#a61414", "theme_color": "#a61414", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}

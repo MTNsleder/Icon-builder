@@ -1,0 +1,251 @@
+<!doctype html><html lang=en><head>
+<meta charset=utf-8>
+<title>Icon Maker (Dryer)</title>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel=manifest href=manifest.json>
+<link rel=apple-touch-icon href=apple-touch-icon.png>
+<meta name=theme-color content=#a61414>
+<meta name=apple-mobile-web-app-capable content=yes>
+<meta name=apple-mobile-web-app-status-bar-style content=black-translucent>
+<style>
+:root{--red:#a61414;--pad:14px}*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#f8f3f3;color:#1a0d0d}
+header{position:sticky;top:0;background:#fff;border-bottom:2px solid #e8caca;
+  padding:calc(8px + env(safe-area-inset-top)) var(--pad) 8px; z-index:10;display:flex;align-items:center;justify-content:center}
+header h1{margin:0;font-size:18px;color:#5a0b0b}
+main{max-width:1100px;margin:0 auto;padding:12px var(--pad) 120px}
+fieldset{border:1px solid #e7bcbc;border-radius:12px;background:#fffefe;margin:12px 0;padding:10px}
+legend{font-weight:700;padding:0 8px;color:#5a0b0b}
+label{display:block;font-size:14px;margin:8px 0 6px}
+input[type=file],select,input[type=range],input[type=number]{width:100%;font-size:15px;padding:10px;border:1px solid #e5b1b1;border-radius:10px;background:#fff}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{display:inline-block;padding:10px 14px;border-radius:10px;border:0;background:var(--red);color:#fff;cursor:pointer;box-shadow:0 2px 0 #7f0f0f}
+.btn.gray{background:#888;box-shadow:none}
+.card{background:#fff;border:1px solid #f1c9c9;border-radius:12px;padding:10px}
+.small{font-size:12px;color:#6b4242}
+.preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+canvas{width:100%;background:#a61414;border-radius:12px;border:1px solid #e7bcbc}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width: 900px){.grid{grid-template-columns:1fr}}
+</style>
+</head><body>
+<header><h1>Icon Maker (Dryer)</h1></header>
+<main>
+<fieldset><legend>1) Upload photo</legend>
+<div class=grid>
+  <div>
+    <input type=file id=upload accept="image/*">
+    <div class=small>Tip: pick a photo where the dryer is left/center and the bin is to the right.</div>
+    <div class=card>
+      <div class=controls>
+        <div><label>Zoom</label><input id=zoom type=range min=0.5 max=3 step=0.01 value=1></div>
+        <div><label>Pan X</label><input id=panX type=range min=-400 max=400 step=1 value=0></div>
+        <div><label>Pan Y</label><input id=panY type=range min=-400 max=400 step=1 value=0></div>
+        <div><label><input type=checkbox id=binHint checked> Add bin hint</label></div>
+      </div>
+      <div class=small>Drag sliders to frame the dryer in a square. The red background is the app theme.</div>
+    </div>
+  </div>
+  <div>
+    <div class=card>
+      <div class=grid2>
+        <div>
+          <label>Posterize levels</label><input id=posterLevels type=range min=2 max=6 step=1 value=4>
+        </div>
+        <div>
+          <label>Outline threshold</label><input id=edgeThresh type=range min=10 max=200 step=1 value=90>
+        </div>
+        <div>
+          <label>Two‑tone threshold</label><input id=twoToneThr type=range min=60 max=200 step=1 value=128>
+        </div>
+        <div>
+          <label>Shaded levels</label><input id=shadeLevels type=range min=3 max=8 step=1 value=5>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</fieldset>
+
+<fieldset><legend>2) Preview & download</legend>
+<div class=preview>
+  <div class=card><b>Posterized</b><canvas id=canPoster width=512 height=512></canvas>
+    <div class=row>
+      <button class=btn onclick="dl('posterized',192)">Download 192</button>
+      <button class=btn onclick="dl('posterized',512)">Download 512</button>
+    </div>
+  </div>
+  <div class=card><b>Outline</b><canvas id=canOutline width=512 height=512></canvas>
+    <div class=row>
+      <button class=btn onclick="dl('outline',192)">Download 192</button>
+      <button class=btn onclick="dl('outline',512)">Download 512</button>
+    </div>
+  </div>
+  <div class=card><b>Two‑tone (red/gray)</b><canvas id=canTwo width=512 height=512></canvas>
+    <div class=row>
+      <button class=btn onclick="dl('twoTone',192)">Download 192</button>
+      <button class=btn onclick="dl('twoTone',512)">Download 512</button>
+    </div>
+  </div>
+  <div class=card><b>Shaded minimal</b><canvas id=canShade width=512 height=512></canvas>
+    <div class=row>
+      <button class=btn onclick="dl('shaded',192)">Download 192</button>
+      <button class=btn onclick="dl('shaded',512)">Download 512</button>
+    </div>
+  </div>
+</div>
+<div class=small style="margin-top:8px">Note: Everything runs locally in your browser — nothing uploads anywhere.</div>
+</fieldset>
+
+</main>
+
+<script>
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js');}
+
+// State
+let img=null, imgURL=null;
+const RED='#a61414';
+
+function loadImage(file){
+  return new Promise((res,reject)=>{
+    const url=URL.createObjectURL(file);
+    const i=new Image(); i.onload=()=>res({img:i,url}); i.onerror=reject; i.src=url;
+  });
+}
+
+upload.onchange=async (e)=>{
+  const f=e.target.files[0]; if(!f) return;
+  const {img:im,url}=await loadImage(f); img=im; imgURL=url; redrawAll();
+};
+[zoom,panX,panY,binHint,posterLevels,edgeThresh,twoToneThr,shadeLevels].forEach(el=>el.addEventListener('input', redrawAll));
+
+function drawBase(ctx, size){
+  // red background
+  ctx.fillStyle=RED; ctx.fillRect(0,0,size,size);
+  if(!img) return;
+
+  // transform
+  const z=parseFloat(zoom.value||1);
+  const px=parseFloat(panX.value||0);
+  const py=parseFloat(panY.value||0);
+  const iw=img.width, ih=img.height;
+  const scale = z * Math.min(size/iw, size/ih);
+  const cx=size/2 + px;
+  const cy=size/2 + py;
+  const w=iw*scale, h=ih*scale;
+  ctx.save();
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(img, cx-w/2, cy-h/2, w, h);
+  ctx.restore();
+
+  // optional simple bin silhouette (cylinder) behind subject on right
+  if(binHint.checked){
+    ctx.save();
+    ctx.globalAlpha=0.25;
+    ctx.fillStyle='#d8d8d8';
+    const bx=size*0.66, bw=size*0.22, by=size*0.30, bh=size*0.56;
+    ctx.fillRect(bx,by,bw,bh);
+    ctx.fillStyle='#c4c4c4';
+    for(let i=1;i<5;i++){ const x=bx + i*(bw/5); ctx.fillRect(x,by,1,bh); }
+    ctx.restore();
+  }
+}
+
+function getImageDataFromCanvas(size){
+  const c=document.createElement('canvas'); c.width=c.height=size;
+  const ctx=c.getContext('2d');
+  drawBase(ctx,size);
+  return {c,ctx,imageData:ctx.getImageData(0,0,size,size)};
+}
+
+function rgb2l(r,g,b){ return 0.299*r + 0.587*g + 0.114*b; }
+
+function posterize(imageData, levels){
+  const data=imageData.data, n=data.length; const step=255/(levels-1);
+  for(let i=0;i<n;i+=4){
+    // leave red background mostly untouched by biasing towards themed red
+    const r=data[i], g=data[i+1], b=data[i+2];
+    let pr=Math.round(r/step)*step, pg=Math.round(g/step)*step, pb=Math.round(b/step)*step;
+    data[i]=pr; data[i+1]=pg; data[i+2]=pb;
+  }
+}
+
+function sobelEdges(imageData, thresh){
+  const w=imageData.width, h=imageData.height;
+  const src=imageData.data;
+  const out=new Uint8ClampedArray(src.length).fill(0);
+  function idx(x,y){return (y*w + x)*4}
+  for(let y=1;y<h-1;y++){
+    for(let x=1;x<w-1;x++){
+      const i=idx(x,y);
+      function L(dx,dy){const j=idx(x+dx,y+dy); return rgb2l(src[j],src[j+1],src[j+2]);}
+      const gx = -L(-1,-1)-2*L(-1,0)-L(-1,1) + L(1,-1)+2*L(1,0)+L(1,1);
+      const gy = -L(-1,-1)-2*L(0,-1)-L(1,-1) + L(-1,1)+2*L(0,1)+L(1,1);
+      const mag=Math.sqrt(gx*gx+gy*gy);
+      const v = mag>thresh ? 255 : 0;
+      out[i]=out[i+1]=out[i+2]=v; out[i+3]=255;
+    }
+  }
+  for(let i=0;i<src.length;i++){ src[i]=out[i] }
+}
+
+function twoTone(imageData, thr){
+  const data=imageData.data, n=data.length;
+  for(let i=0;i<n;i+=4){
+    const l=rgb2l(data[i],data[i+1],data[i+2]);
+    if(l>thr){ // light -> gray
+      data[i]=210; data[i+1]=210; data[i+2]=210;
+    }else{ // dark -> red theme
+      data[i]=166; data[i+1]=28; data[i+2]=28;
+    }
+    data[i+3]=255;
+  }
+}
+
+function levels(imageData, levels){
+  const data=imageData.data, n=data.length; const step=255/(levels-1);
+  for(let i=0;i<n;i+=4){
+    const l=rgb2l(data[i],data[i+1],data[i+2]);
+    const q=Math.round(l/step)*step;
+    data[i]=data[i+1]=data[i+2]=q;
+    data[i+3]=255;
+  }
+}
+
+function drawAllAt(size){
+  // Posterized
+  let {c,ctx,imageData}=getImageDataFromCanvas(size);
+  posterize(imageData, parseInt(posterLevels.value||4)); ctx.putImageData(imageData,0,0);
+  canPoster.getContext('2d').drawImage(c,0,0,512,512);
+
+  // Outline
+  ;({c,ctx,imageData}=getImageDataFromCanvas(size));
+  sobelEdges(imageData, parseInt(edgeThresh.value||90)); ctx.putImageData(imageData,0,0);
+  // paint edges white on red
+  const ctxO=canOutline.getContext('2d'); ctxO.fillStyle=RED; ctxO.fillRect(0,0,512,512); ctxO.drawImage(c,0,0,512,512);
+
+  // Two-tone
+  ;({c,ctx,imageData}=getImageDataFromCanvas(size));
+  twoTone(imageData, parseInt(twoToneThr.value||128)); ctx.putImageData(imageData,0,0);
+  canTwo.getContext('2d').drawImage(c,0,0,512,512);
+
+  // Shaded minimal
+  ;({c,ctx,imageData}=getImageDataFromCanvas(size));
+  levels(imageData, parseInt(shadeLevels.value||5)); ctx.putImageData(imageData,0,0);
+  canShade.getContext('2d').drawImage(c,0,0,512,512);
+}
+
+function redrawAll(){ drawAllAt(512); }
+
+function dl(which, size){
+  const map={posterized:canPoster, outline:canOutline, twoTone:canTwo, shaded:canShade};
+  const src=map[which];
+  const c=document.createElement('canvas'); c.width=c.height=size;
+  const ctx=c.getContext('2d'); ctx.drawImage(src,0,0,size,size);
+  const a=document.createElement('a');
+  a.href=c.toDataURL('image/png'); a.download=`${which}-${size}.png`; a.click();
+}
+</script>
+</body></html>
